@@ -1,0 +1,38 @@
+name: Refresh NOAA forecast
+on:
+  schedule:
+    - cron: '17 5,11,17,23 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['generator.py', '.github/workflows/refresh.yml']
+
+permissions:
+  contents: write
+concurrency:
+  group: forecast
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --only-binary=':all:' numpy==2.5.3 eccodes==2.51.0
+      - run: python generator.py
+      - name: Publish the validated grid
+        run: |
+          git add -- latest.sndwx
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh NOAA forecast'
+          git push origin HEAD:main
